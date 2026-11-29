@@ -104,9 +104,22 @@ def venue_name(match):
     if not isinstance(venue, dict):
         return "Venue not provided"
 
-    parts = [
-    venue.get("name"),
+    country_names = {
+    "ES": "Spain",
+    "DE": "Germany",
+    "IT": "Italy",
+    "FR": "France",
+    "GB": "United Kingdom"
+}
+
+country = country_names.get(
+    venue.get("country"),
     venue.get("country")
+)
+
+parts = [
+    venue.get("name"),
+    country
 ]
 
     result = ", ".join(str(x) for x in parts if x)
