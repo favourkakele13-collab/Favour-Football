@@ -105,10 +105,9 @@ def venue_name(match):
         return "Venue not provided"
 
     parts = [
-        venue.get("name"),
-        venue.get("city"),
-        venue.get("country")
-    ]
+    venue.get("name"),
+    venue.get("country")
+]
 
     result = ", ".join(str(x) for x in parts if x)
 
