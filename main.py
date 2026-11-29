@@ -463,7 +463,9 @@ def analyse_match(match):
 
     lines = [
    
-    f"🤝 HEAD-TO-HEAD: {len(h2h_matches)} previous meetings",
+    f"🤝 HEAD-TO-HEAD: {len(h2h_matches)} meetings found this season"
+if h2h_matches else
+"🤝 HEAD-TO-HEAD: No H2H data found this season",
    *[
     f"{m['home_team']['name']} {m['home_score']}-{m['away_score']} {m['away_team']['name']}"
     for m in h2h_matches
