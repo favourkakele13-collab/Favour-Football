@@ -223,7 +223,11 @@ def get_recent_results(team_id):
     return finished[:10]
 
 def get_head_to_head(home_id, away_id):
-    matches = api_get({"team": home_id})
+        try:
+        matches = api_get({"team": home_id})
+    except Exception as error:
+        logging.warning("Head-to-head unavailable: %s", error)
+        return []
 
     meetings = []
 
