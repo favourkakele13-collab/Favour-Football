@@ -105,22 +105,22 @@ def venue_name(match):
         return "Venue not provided"
 
     country_names = {
-    "ES": "Spain",
-    "DE": "Germany",
-    "IT": "Italy",
-    "FR": "France",
-    "GB": "United Kingdom"
-}
+        "ES": "Spain",
+        "DE": "Germany",
+        "IT": "Italy",
+        "FR": "France",
+        "GB": "United Kingdom"
+    }
 
-country = country_names.get(
-    venue.get("country"),
-    venue.get("country")
-)
+    country = country_names.get(
+        venue.get("country"),
+        venue.get("country")
+    )
 
-parts = [
-    venue.get("name"),
-    country
-]
+    parts = [
+        venue.get("name"),
+        country
+    ]
 
     result = ", ".join(str(x) for x in parts if x)
 
