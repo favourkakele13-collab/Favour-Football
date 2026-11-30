@@ -299,7 +299,7 @@ def team_goal_averages(matches, team_id):
         for goal, weight in zip(conceded, weights)
     ) / total_weight
 
-    return weighted_scored, weighted_conceded
+    return weighted_scored, weighted_conceded 
 
 
 # =====================================
