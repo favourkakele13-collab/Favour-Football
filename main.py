@@ -2,6 +2,7 @@
 import os
 import logging
 import math
+import json
 import requests
 
 from datetime import datetime, timedelta, timezone
@@ -736,6 +737,31 @@ async def predict(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"Prediction service error: {error}"
         )
 
+    
+# =====================================
+# STAGE 8: PREDICTION ACCURACY TRACKING
+# =====================================
+
+PREDICTIONS_FILE = "predictions.json"
+
+
+def load_predictions():
+    try:
+        with open(PREDICTIONS_FILE, "r") as file:
+            return json.load(file)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return []
+
+
+def save_predictions(predictions):
+    with open(PREDICTIONS_FILE, "w") as file:
+        json.dump(predictions, file, indent=4)
+
+
+def record_prediction(prediction):
+    predictions = load_predictions()
+    predictions.append(prediction)
+    save_predictions(predictions)
 
 # =====================================
 # START BOT
