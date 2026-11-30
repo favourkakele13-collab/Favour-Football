@@ -3,6 +3,7 @@ import os
 import logging
 import math
 import json
+import psycopg
 import requests
 
 from datetime import datetime, timedelta, timezone
