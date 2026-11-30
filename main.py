@@ -804,6 +804,8 @@ def main():
     if not API_KEY:
         raise ValueError("API_NINJAS_KEY is missing.")
 
+    init_prediction_db()
+
     app = Application.builder().token(BOT_TOKEN).build()
 
     app.add_handler(CommandHandler("start", start))
