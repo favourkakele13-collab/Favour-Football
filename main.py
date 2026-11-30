@@ -286,10 +286,20 @@ def team_goal_averages(matches, team_id):
     if not scored:
         raise ValueError("No recent team results.")
 
-    return (
-        sum(scored) / len(scored),
-        sum(conceded) / len(conceded)
-    )
+    weights = list(range(len(scored), 0, -1))
+    total_weight = sum(weights)
+
+    weighted_scored = sum(
+        goal * weight
+        for goal, weight in zip(scored, weights)
+    ) / total_weight
+
+    weighted_conceded = sum(
+        goal * weight
+        for goal, weight in zip(conceded, weights)
+    ) / total_weight
+
+    return weighted_scored, weighted_conceded
 
 
 # =====================================
