@@ -740,47 +740,57 @@ async def predict(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     
 
+
 # =====================================
 # STAGE 8: PREDICTION ACCURACY TRACKING
 # =====================================
 
-PREDICTIONS_FILE = "predictions.json"
+def get_db_connection():
+    database_url = os.getenv("DATABASE_URL")
+
+    if not database_url:
+        raise RuntimeError("DATABASE_URL is missing.")
+
+    return psycopg.connect(database_url)
+
+
+def init_prediction_db():
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS predictions (
+                    game_id TEXT PRIMARY KEY,
+                    prediction JSONB NOT NULL
+                )
+            """)
 
 
 def load_predictions():
-    try:
-        with open(PREDICTIONS_FILE, "r") as file:
-            predictions = json.load(file)
-
-        if isinstance(predictions, list):
-            return predictions
-
-        return []
-
-    except (FileNotFoundError, json.JSONDecodeError):
-        return []
-
-
-def save_predictions(predictions):
-    with open(PREDICTIONS_FILE, "w") as file:
-        json.dump(predictions, file, indent=4)
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT prediction FROM predictions"
+            )
+            return [row[0] for row in cur.fetchall()]
 
 
 def record_prediction(prediction):
-    predictions = load_predictions()
-
     game_id = prediction.get("game_id")
 
     if game_id is None:
-        logging.warning("Prediction not saved: missing game ID.")
+        logging.warning(
+            "Prediction not saved: missing game ID."
+        )
         return
 
-    for saved in predictions:
-        if str(saved.get("game_id")) == str(game_id):
-            return
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO predictions (game_id, prediction)
+                VALUES (%s, %s::jsonb)
+                ON CONFLICT (game_id) DO NOTHING
+            """, (str(game_id), json.dumps(prediction)))
 
-    predictions.append(prediction)
-    save_predictions(predictions)
 
 
 # =====================================
