@@ -738,6 +738,7 @@ async def predict(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
     
+
 # =====================================
 # STAGE 8: PREDICTION ACCURACY TRACKING
 # =====================================
@@ -748,7 +749,13 @@ PREDICTIONS_FILE = "predictions.json"
 def load_predictions():
     try:
         with open(PREDICTIONS_FILE, "r") as file:
-            return json.load(file)
+            predictions = json.load(file)
+
+        if isinstance(predictions, list):
+            return predictions
+
+        return []
+
     except (FileNotFoundError, json.JSONDecodeError):
         return []
 
@@ -760,8 +767,20 @@ def save_predictions(predictions):
 
 def record_prediction(prediction):
     predictions = load_predictions()
+
+    game_id = prediction.get("game_id")
+
+    if game_id is None:
+        logging.warning("Prediction not saved: missing game ID.")
+        return
+
+    for saved in predictions:
+        if str(saved.get("game_id")) == str(game_id):
+            return
+
     predictions.append(prediction)
     save_predictions(predictions)
+
 
 # =====================================
 # START BOT
