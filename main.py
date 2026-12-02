@@ -768,7 +768,7 @@ async def predict(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         count = 0
 
-        for match in matches:
+        for match in matches[:5]:
             try:
                 report = analyse_match(match)
 
