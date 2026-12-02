@@ -76,6 +76,20 @@ def api_get(params):
 
     return data
 
+def get_match_by_id(game_id):
+    matches = api_get({
+        "game_id": str(game_id)
+    })
+
+    if not matches:
+        return None
+
+    match = matches[0]
+
+    if match.get("game_id") != str(game_id):
+        return None
+
+    return match
 
 def team_name(team):
     return team.get("name", "Unknown team")
@@ -574,6 +588,11 @@ if h2h_matches else
         )
 
         if top_probability >= 0.75:
+            selected_markets[group_name] = {
+                "market": top_name,
+                "probability": top_probability
+            }
+
             lines.append(
                 f"{group_name}: {top_name} "
                 f"({top_probability:.1%})"
@@ -591,7 +610,35 @@ if h2h_matches else
         "Not a guarantee or a verified betting edge."
     ])
 
-    return "\n".join(lines)
+    report = "\n".join(lines)
+
+    outcome_probabilities = {
+        "Home Win": markets["Home Win"],
+        "Draw": markets["Draw"],
+        "Away Win": markets["Away Win"]
+    }
+
+    predicted_outcome = max(
+        outcome_probabilities,
+        key=outcome_probabilities.get
+    )
+
+    record_prediction({
+        "game_id": match.get("game_id"),
+        "home_team": (match.get("home_team") or {}).get("name"),
+        "away_team": (match.get("away_team") or {}).get("name"),
+        "home_team_id": (match.get("home_team") or {}).get("team_id"),
+        "away_team_id": (match.get("away_team") or {}).get("team_id"),
+        "start_time": match.get("start_time"),
+        "league": match.get("league"),
+        "report": report,
+        "status": "pending",
+        "predicted_outcome": predicted_outcome,
+        "selected_markets": selected_markets,
+        "market_probabilities": markets
+    })
+
+    return report
 
 
 
@@ -738,7 +785,57 @@ async def predict(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"Prediction service error: {error}"
         )
 
-    
+async def accuracy(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    try:
+        check_prediction_results()
+
+        predictions = load_predictions()
+
+        total = sum(
+            1 for p in predictions
+            if p.get("status") in ("correct", "incorrect")
+        )
+
+        correct = sum(
+            1 for p in predictions
+            if p.get("status") == "correct"
+        )
+
+        incorrect = sum(
+            1 for p in predictions
+            if p.get("status") == "incorrect"
+        )
+
+        pending = sum(
+            1 for p in predictions
+            if p.get("status") == "pending"
+        )
+
+        accuracy_rate = (
+            correct / total * 100
+            if total > 0 else 0
+        )
+
+        message = (
+            "📊 FAVOUR GOAL PREDICTOR\n"
+            "PREDICTION ACCURACY\n\n"
+            f"Total Checked: {total}\n"
+            f"Correct: {correct}\n"
+            f"Incorrect: {incorrect}\n"
+            f"Pending: {pending}\n\n"
+            f"Accuracy: {accuracy_rate:.1f}%\n\n"
+            "Historical results are not a guarantee "
+            "of future predictions."
+        )
+
+        await update.message.reply_text(message)
+
+    except Exception as error:
+        logging.exception("Accuracy command failed")
+        await update.message.reply_text(
+            f"Accuracy error: {error}"
+        )
+   
 
 
 # =====================================
@@ -791,7 +888,72 @@ def record_prediction(prediction):
                 ON CONFLICT (game_id) DO NOTHING
             """, (str(game_id), json.dumps(prediction)))
 
+def update_prediction(prediction):
+    game_id = prediction.get("game_id")
 
+    if game_id is None:
+        return
+
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                UPDATE predictions
+                SET prediction = %s::jsonb
+                WHERE game_id = %s
+            """, (json.dumps(prediction), str(game_id)))
+
+def check_prediction_results():
+    predictions = load_predictions()
+    checked = 0
+
+    for prediction in predictions:
+        if prediction.get("status") != "pending":
+            continue
+
+        game_id = prediction.get("game_id")
+
+        try:
+            match = get_match_by_id(game_id)
+
+            if not match:
+                continue
+
+            if match.get("status") != "final":
+                continue
+
+            home_score = match.get("home_score")
+            away_score = match.get("away_score")
+
+            if home_score is None or away_score is None:
+                continue
+
+            if home_score > away_score:
+                actual_outcome = "Home Win"
+            elif home_score < away_score:
+                actual_outcome = "Away Win"
+            else:
+                actual_outcome = "Draw"
+
+            prediction["actual_outcome"] = actual_outcome
+            prediction["home_score"] = home_score
+            prediction["away_score"] = away_score
+            prediction["status"] = (
+                "correct"
+                if prediction.get("predicted_outcome") == actual_outcome
+                else "incorrect"
+            )
+
+            update_prediction(prediction)
+            checked += 1
+
+        except Exception as error:
+            logging.warning(
+                "Could not check prediction %s: %s",
+                game_id,
+                error
+            )
+
+    return checked
 
 # =====================================
 # START BOT
@@ -813,6 +975,7 @@ def main():
     app.add_handler(CommandHandler("live", live))
     app.add_handler(CommandHandler("upcoming", upcoming))
     app.add_handler(CommandHandler("predict", predict))
+    app.add_handler(CommandHandler("accuracy", accuracy))
 
     logging.info("Favour Goal Predictor is running.")
 
