@@ -787,52 +787,102 @@ async def predict(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "No predictions could be calculated. "
                 "The API may not have enough completed results."
             )
-
     except Exception as error:
         logging.exception("Prediction command failed")
         await update.message.reply_text(
             f"Prediction service error: {error}"
         )
-
+    
 async def accuracy(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         check_prediction_results()
 
         predictions = load_predictions()
 
-        total = sum(
+        # MATCH OUTCOME STATISTICS
+        outcome_total = sum(
             1 for p in predictions
             if p.get("status") in ("correct", "incorrect")
         )
 
-        correct = sum(
+        outcome_correct = sum(
             1 for p in predictions
             if p.get("status") == "correct"
         )
 
-        incorrect = sum(
+        outcome_incorrect = sum(
             1 for p in predictions
             if p.get("status") == "incorrect"
         )
 
-        pending = sum(
+        outcome_pending = sum(
             1 for p in predictions
             if p.get("status") == "pending"
         )
 
-        accuracy_rate = (
-            correct / total * 100
-            if total > 0 else 0
+        outcome_accuracy = (
+            outcome_correct / outcome_total * 100
+            if outcome_total else 0
         )
 
+        # OTHER MARKET STATISTICS
+        market_stats = {
+            "DOUBLE CHANCE": {"correct": 0, "incorrect": 0},
+            "GOALS": {"correct": 0, "incorrect": 0},
+            "BTTS": {"correct": 0, "incorrect": 0}
+        }
+
+        for prediction in predictions:
+            results = prediction.get("market_results", {})
+
+            for group_name, result in results.items():
+                if group_name in market_stats:
+                    status = result.get("status")
+
+                    if status in ("correct", "incorrect"):
+                        market_stats[group_name][status] += 1
+
+        # CALCULATE MARKET ACCURACY
+        for group_name, stats in market_stats.items():
+            stats["total"] = (
+                stats["correct"] + stats["incorrect"]
+            )
+
+            stats["accuracy"] = (
+                stats["correct"] / stats["total"] * 100
+                if stats["total"] else 0
+            )
+
+        # BUILD ACCURACY REPORT
         message = (
             "📊 FAVOUR GOAL PREDICTOR\n"
             "PREDICTION ACCURACY\n\n"
-            f"Total Checked: {total}\n"
-            f"Correct: {correct}\n"
-            f"Incorrect: {incorrect}\n"
-            f"Pending: {pending}\n\n"
-            f"Accuracy: {accuracy_rate:.1f}%\n\n"
+
+            "⚽ MATCH OUTCOME\n"
+            f"Checked: {outcome_total}\n"
+            f"Correct: {outcome_correct}\n"
+            f"Incorrect: {outcome_incorrect}\n"
+            f"Pending: {outcome_pending}\n"
+            f"Accuracy: {outcome_accuracy:.1f}%\n\n"
+
+            "🔀 DOUBLE CHANCE\n"
+            f"Checked: {market_stats['DOUBLE CHANCE']['total']}\n"
+            f"Correct: {market_stats['DOUBLE CHANCE']['correct']}\n"
+            f"Incorrect: {market_stats['DOUBLE CHANCE']['incorrect']}\n"
+            f"Accuracy: {market_stats['DOUBLE CHANCE']['accuracy']:.1f}%\n\n"
+
+            "⚽ OVER/UNDER GOALS\n"
+            f"Checked: {market_stats['GOALS']['total']}\n"
+            f"Correct: {market_stats['GOALS']['correct']}\n"
+            f"Incorrect: {market_stats['GOALS']['incorrect']}\n"
+            f"Accuracy: {market_stats['GOALS']['accuracy']:.1f}%\n\n"
+
+            "🥅 BOTH TEAMS TO SCORE\n"
+            f"Checked: {market_stats['BTTS']['total']}\n"
+            f"Correct: {market_stats['BTTS']['correct']}\n"
+            f"Incorrect: {market_stats['BTTS']['incorrect']}\n"
+            f"Accuracy: {market_stats['BTTS']['accuracy']:.1f}%\n\n"
+
             "Historical results are not a guarantee "
             "of future predictions."
         )
@@ -844,7 +894,6 @@ async def accuracy(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(
             f"Accuracy error: {error}"
         )
-   
 
 
 # =====================================
@@ -911,6 +960,7 @@ def update_prediction(prediction):
                 WHERE game_id = %s
             """, (json.dumps(prediction), str(game_id)))
 
+
 def check_prediction_results():
     predictions = load_predictions()
     checked = 0
@@ -936,6 +986,9 @@ def check_prediction_results():
             if home_score is None or away_score is None:
                 continue
 
+            total_goals = home_score + away_score
+
+            # MATCH OUTCOME
             if home_score > away_score:
                 actual_outcome = "Home Win"
             elif home_score < away_score:
@@ -946,11 +999,60 @@ def check_prediction_results():
             prediction["actual_outcome"] = actual_outcome
             prediction["home_score"] = home_score
             prediction["away_score"] = away_score
+
             prediction["status"] = (
                 "correct"
                 if prediction.get("predicted_outcome") == actual_outcome
                 else "incorrect"
             )
+
+            # RESULTS FOR OTHER MARKETS
+            market_results = {}
+
+            selected_markets = prediction.get(
+                "selected_markets", {}
+            )
+
+            for group_name, selection in selected_markets.items():
+                market = selection.get("market")
+                result = None
+
+                if group_name == "DOUBLE CHANCE":
+                    if market == "1X":
+                        result = home_score >= away_score
+                    elif market == "X2":
+                        result = away_score >= home_score
+                    elif market == "12":
+                        result = home_score != away_score
+
+                elif group_name == "GOALS":
+                    if market and market.startswith("Over "):
+                        line = float(market.split()[1])
+                        result = total_goals > line
+
+                    elif market and market.startswith("Under "):
+                        line = float(market.split()[1])
+                        result = total_goals < line
+
+                elif group_name == "BTTS":
+                    both_scored = (
+                        home_score > 0 and away_score > 0
+                    )
+
+                    if market == "BTTS Yes":
+                        result = both_scored
+                    elif market == "BTTS No":
+                        result = not both_scored
+
+                if result is not None:
+                    market_results[group_name] = {
+                        "market": market,
+                        "status": (
+                            "correct" if result else "incorrect"
+                        )
+                    }
+
+            prediction["market_results"] = market_results
 
             update_prediction(prediction)
             checked += 1
@@ -963,6 +1065,7 @@ def check_prediction_results():
             )
 
     return checked
+
 
 # =====================================
 # START BOT
