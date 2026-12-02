@@ -555,11 +555,20 @@ if h2h_matches else
         "",
         "📌 PREDICTION FILTER"
     ])
-
+    if best_probability >= 0.60 and margin >= 0.12:
+        lines.append(
+            f"SAFE RESULT LEAN: {best_name} "
+            f"({best_probability:.1%})"
+        )
+    else:
+        lines.append(
+            "NO CLEAR MATCH RESULT"
+        )
     
     # =====================================
     # STAGE 5: BETTER MARKET SELECTION
     # =====================================
+    selected_markets = {}
 
     market_groups = {
         "DOUBLE CHANCE": {
